@@ -24,34 +24,39 @@ else
   ssh-add "$KEY" 2>/dev/null
 fi
 
-echo ""
-echo "Your public key:"
-echo ""
-cat "${KEY}.pub"
-echo ""
-
-if is_mac; then
-  cat "${KEY}.pub" | pbcopy
-  print_ok "Public key copied to clipboard"
-  open "https://github.com/settings/ssh/new"
-elif command -v xclip &>/dev/null; then
-  cat "${KEY}.pub" | xclip -selection clipboard
-  print_ok "Public key copied to clipboard"
-else
-  print_warn "Copy the public key above manually"
-fi
-
-print_warn "Add the key to GitHub → Settings → SSH keys"
-print_warn "Also add to any self-hosted git instances"
-echo ""
-
-read -rp "Press enter once you've added the key to continue..."
-
-# Verify GitHub
+# Check if GitHub already trusts this key — if so, nothing left to do
 ssh_output="$(ssh -T git@github.com 2>&1 || true)"
 if echo "$ssh_output" | grep -q "successfully authenticated"; then
-  print_ok "GitHub SSH authentication verified"
+  print_ok "GitHub SSH authentication already verified"
 else
-  print_warn "Could not verify GitHub SSH — check your key was added correctly"
-  echo "  $ssh_output"
+  echo ""
+  echo "Your public key:"
+  echo ""
+  cat "${KEY}.pub"
+  echo ""
+
+  if is_mac; then
+    cat "${KEY}.pub" | pbcopy
+    print_ok "Public key copied to clipboard"
+    open "https://github.com/settings/ssh/new"
+  elif command -v xclip &>/dev/null; then
+    cat "${KEY}.pub" | xclip -selection clipboard
+    print_ok "Public key copied to clipboard"
+  else
+    print_warn "Copy the public key above manually"
+  fi
+
+  print_warn "Add the key to GitHub → Settings → SSH keys"
+  print_warn "Also add to any self-hosted git instances"
+  echo ""
+
+  read -rp "Press enter once you've added the key to continue..."
+
+  ssh_output="$(ssh -T git@github.com 2>&1 || true)"
+  if echo "$ssh_output" | grep -q "successfully authenticated"; then
+    print_ok "GitHub SSH authentication verified"
+  else
+    print_warn "Could not verify GitHub SSH — check your key was added correctly"
+    echo "  $ssh_output"
+  fi
 fi

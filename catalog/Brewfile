@@ -3,7 +3,9 @@
 # CLI tools, GUI apps and fonts. Language runtimes belong in mise.toml, not here.
 # Applied with:  brew bundle --file=catalog/Brewfile   (never with --cleanup)
 
-tap "openai/tools"
+# Third-party taps must be trusted (Homebrew 7+). Trust only the formulae we
+# use, not the whole tap: tart and its dependency softnet.
+tap "openai/tools", trusted: { formulae: ["tart", "softnet"] }
 
 # --- rig's own dependencies --------------------------------------------------
 brew "git"          # newer than the Command Line Tools' git

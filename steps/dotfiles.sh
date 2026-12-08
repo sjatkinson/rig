@@ -42,9 +42,15 @@ run_setup() {
     stow:*)
       require stow
       local IFS=,
+      # A missing package or a stow conflict skips that package, not the run.
       for pkg in ${setup#stow:}; do
-        stow -d "$dest" -t "$HOME" --restow "$pkg"
-        print_ok "$name: stowed $pkg"
+        if [[ ! -d "$dest/$pkg" ]]; then
+          print_warn "$name: no '$pkg' package in $dest (not pushed yet?) — skipped"
+        elif stow -d "$dest" -t "$HOME" --restow "$pkg"; then
+          print_ok "$name: stowed $pkg"
+        else
+          print_warn "$name: stow $pkg failed (see above) — skipped"
+        fi
       done
       ;;
     *)

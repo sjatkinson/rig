@@ -1,0 +1,14 @@
+# rig catalog — mise (language runtimes and their tools)
+#
+# Symlinked to ~/.config/mise/config.toml by `rig apply`, so `mise use -g`
+# edits this file directly. mise itself is installed by Homebrew (Brewfile).
+
+[tools]
+go = "latest"
+# delve via the go: backend, so it is built with the go above
+"go:github.com/go-delve/delve/cmd/dlv" = "latest"
+
+node = "lts"
+
+# First entry is the default; the pinned ones stay installed when latest moves.
+zig = ["latest", "0.16.0", "0.15.2"]

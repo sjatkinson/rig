@@ -1,0 +1,47 @@
+# rig catalog — Homebrew
+#
+# CLI tools, GUI apps and fonts. Language runtimes belong in mise.toml, not here.
+# Applied with:  brew bundle --file=catalog/Brewfile   (never with --cleanup)
+
+tap "openai/tools"
+
+# --- rig's own dependencies --------------------------------------------------
+brew "git"          # newer than the Command Line Tools' git
+brew "stow"         # dotfiles
+brew "mise"         # language runtimes (see mise.toml)
+brew "gh"
+
+# --- CLI tools ---------------------------------------------------------------
+brew "neovim"
+brew "fd"
+brew "fzf"
+brew "ripgrep"
+brew "zoxide"
+brew "wget"
+brew "tree"
+brew "bat"
+brew "git-delta"
+brew "eza"
+brew "tealdeer"
+brew "htop"
+brew "dust"
+brew "hyperfine"
+brew "lazygit"
+brew "age"
+brew "poppler"      # PDF tools: pdftotext, pdftoppm, …
+
+# --- VMs (testing rig itself) ------------------------------------------------
+brew "openai/tools/tart"
+
+# --- Apps --------------------------------------------------------------------
+cask "ghostty"
+cask "rex-app"      # Rex terminal multiplexer (the `rex` formula is something else)
+cask "zen"
+cask "google-chrome"
+cask "rectangle"
+cask "1password"
+cask "raycast"
+cask "istat-menus"
+
+# --- Fonts -------------------------------------------------------------------
+cask "font-jetbrains-mono-nerd-font"

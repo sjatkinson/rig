@@ -1,0 +1,214 @@
+#!/usr/bin/env bash
+# rig bootstrap — take a bare Mac to the point where `rig apply` can run.
+#
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/sjatkinson/rig/main/bootstrap.sh)"
+#
+# Steps (each skipped if already done, so re-running is safe):
+#   1. preflight     macOS, not root, admin user, cache sudo
+#   2. clt           Xcode Command Line Tools (headless, via softwareupdate)
+#   3. homebrew      official installer, non-interactive
+#   4. clone         rig repo → $RIG_DIR (or fast-forward if present)
+#   5. hand-off      run `rig apply` if it exists, else print next steps
+#
+# Environment:
+#   RIG_REPO      clone source (default: GitHub). A local path works, e.g. a
+#                 Tart share: RIG_REPO="/Volumes/My Shared Files/rig"
+#   RIG_DIR       clone destination (default: ~/devel/projects/rig)
+#   RIG_NO_APPLY  set to 1 to stop after cloning
+#
+# Self-contained on purpose: it runs before the repo (and lib/utils.sh) exists.
+# Must stay compatible with macOS's /bin/bash 3.2.
+
+set -euo pipefail
+
+RIG_REPO="${RIG_REPO:-https://github.com/sjatkinson/rig.git}"
+RIG_DIR="${RIG_DIR:-$HOME/devel/projects/rig}"
+RIG_NO_APPLY="${RIG_NO_APPLY:-0}"
+
+# --- output -----------------------------------------------------------------
+
+if [[ -t 1 ]]; then
+  RED=$'\033[0;31m' GREEN=$'\033[0;32m' YELLOW=$'\033[1;33m' BOLD=$'\033[1m' RESET=$'\033[0m'
+else
+  RED='' GREEN='' YELLOW='' BOLD='' RESET=''
+fi
+
+step() { printf '\n%s==> %s%s\n' "$BOLD" "$*" "$RESET"; }
+ok()   { printf '%s  ✓ %s%s\n' "$GREEN" "$*" "$RESET"; }
+warn() { printf '%s  ! %s%s\n' "$YELLOW" "$*" "$RESET"; }
+die()  { printf '%s  ✗ %s%s\n' "$RED" "$*" "$RESET" >&2; exit 1; }
+
+# --- 1. preflight -----------------------------------------------------------
+
+preflight() {
+  step "Preflight"
+
+  [[ "$(uname -s)" == "Darwin" ]] || die "Only macOS is supported for now (got $(uname -s))."
+  ok "macOS $(sw_vers -productVersion) ($(uname -m))"
+
+  [[ "$EUID" -ne 0 ]] || die "Run as your normal user, not root. sudo is requested when needed."
+
+  id -Gn | tr ' ' '\n' | grep -qx admin \
+    || die "User '$(id -un)' is not an administrator; Homebrew needs an admin account."
+  ok "User $(id -un) is an admin"
+
+  # Only the CLT and Homebrew installs need sudo; skip the prompt on re-runs.
+  if clt_installed && brew_bin >/dev/null; then
+    ok "Command Line Tools and Homebrew present — sudo not needed"
+    return
+  fi
+
+  # One password prompt up front, then keep the timestamp fresh so the
+  # CLT and Homebrew steps can run unattended.
+  echo "  sudo is needed for the Command Line Tools and Homebrew installs."
+  sudo -v || die "Could not obtain sudo."
+  ( while kill -0 "$$" 2>/dev/null; do sudo -n true; sleep 50; done ) 2>/dev/null &
+  SUDO_KEEPALIVE_PID=$!
+  trap 'kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true' EXIT
+  ok "sudo cached"
+}
+
+# --- 2. Command Line Tools --------------------------------------------------
+
+clt_installed() {
+  local dir
+  dir="$(xcode-select -p 2>/dev/null)" || return 1
+  [[ -x "$dir/usr/bin/git" ]]
+}
+
+install_clt() {
+  step "Xcode Command Line Tools"
+
+  if clt_installed; then
+    ok "Already installed ($(xcode-select -p))"
+    return
+  fi
+
+  # This marker makes softwareupdate list the CLT package (same trick the
+  # Homebrew installer uses); it avoids the GUI `xcode-select --install` dialog.
+  local marker=/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
+  sudo touch "$marker"
+
+  echo "  Looking up the Command Line Tools package (can take a minute)…"
+  local label
+  label="$(softwareupdate -l 2>/dev/null \
+    | grep -E '^[[:space:]]*\* Label: Command Line Tools' \
+    | sed -E 's/^[[:space:]]*\* Label: //' \
+    | sort -V | tail -n1)"
+
+  if [[ -n "$label" ]]; then
+    echo "  Installing: $label"
+    sudo softwareupdate -i "$label" --verbose
+  fi
+  sudo rm -f "$marker"
+
+  if ! clt_installed; then
+    # Fallback: Apple's GUI installer. Wait for the user to finish it.
+    warn "Headless install did not work — opening Apple's installer."
+    xcode-select --install 2>/dev/null || true
+    echo "  Finish the install in the dialog; waiting…"
+    until clt_installed; do sleep 10; done
+  fi
+
+  ok "Installed ($(xcode-select -p))"
+}
+
+# --- 3. Homebrew ------------------------------------------------------------
+
+brew_bin() {
+  local b
+  for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    [[ -x "$b" ]] && { echo "$b"; return 0; }
+  done
+  return 1
+}
+
+install_homebrew() {
+  step "Homebrew"
+
+  local brew
+  if brew="$(brew_bin)"; then
+    ok "Already installed ($brew)"
+  else
+    BREW_INSTALLED_NOW=1
+    NONINTERACTIVE=1 /bin/bash -c \
+      "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    brew="$(brew_bin)" || die "Homebrew install finished but brew was not found."
+    ok "Installed ($brew)"
+  fi
+
+  # PATH for the rest of this run only; persisting it is `rig apply`'s job.
+  eval "$("$brew" shellenv)"
+  ok "$(brew --version | head -n1)"
+}
+
+# --- 4. clone ---------------------------------------------------------------
+
+clone_rig() {
+  step "rig repo"
+
+  # /usr/bin/git is Apple's shim; it works now that the CLT is installed.
+  local git_cmd=(git)
+  # A local source (e.g. a Tart share owned by the host's uid) can trip git's
+  # "dubious ownership" check.
+  if [[ -d "$RIG_REPO" ]]; then
+    git_cmd=(git -c safe.directory='*')
+  fi
+
+  if [[ -d "$RIG_DIR/.git" ]]; then
+    ok "Already cloned at $RIG_DIR"
+    if [[ -n "$(git -C "$RIG_DIR" status --porcelain)" ]]; then
+      warn "Working tree has local changes — not pulling"
+    else
+      "${git_cmd[@]}" -C "$RIG_DIR" pull --ff-only --quiet \
+        && ok "Up to date with $(git -C "$RIG_DIR" remote get-url origin)" \
+        || warn "Could not fast-forward; leaving it as is"
+    fi
+  elif [[ -e "$RIG_DIR" ]]; then
+    die "$RIG_DIR exists but is not a git repo — move it aside and re-run."
+  else
+    mkdir -p "$(dirname "$RIG_DIR")"
+    "${git_cmd[@]}" clone --quiet "$RIG_REPO" "$RIG_DIR"
+    ok "Cloned $RIG_REPO → $RIG_DIR"
+  fi
+
+  ok "At $(git -C "$RIG_DIR" log -1 --format='%h %s')"
+}
+
+# --- 5. hand-off ------------------------------------------------------------
+
+hand_off() {
+  local rig="$RIG_DIR/bin/rig"
+
+  if [[ "$RIG_NO_APPLY" != "1" && -x "$rig" ]]; then
+    step "rig apply"
+    exec "$rig" apply
+  fi
+
+  step "Bootstrap complete"
+  echo "  The machine has the Command Line Tools, Homebrew, and the rig repo."
+  echo ""
+  if [[ -x "$rig" ]]; then
+    echo "  Next:  $rig apply"
+  else
+    echo "  ${YELLOW}rig apply is not written yet.${RESET} Next steps live in:"
+    echo "         $RIG_DIR"
+  fi
+  echo ""
+  if [[ -n "${BREW_INSTALLED_NOW:-}" ]]; then
+    echo "  Ignore Homebrew's \"Next steps\" above — rig apply sets up your shell."
+  fi
+  echo "  New login shells already find brew (via /etc/paths.d/homebrew); for the"
+  echo "  full environment in this one, run:  eval \"\$($(brew_bin) shellenv)\""
+}
+
+main() {
+  printf '%srig bootstrap%s\n' "$BOLD" "$RESET"
+  preflight
+  install_clt
+  install_homebrew
+  clone_rig
+  hand_off
+}
+
+main "$@"

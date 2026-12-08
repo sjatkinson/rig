@@ -17,6 +17,18 @@ is_linux() { [[ "$(uname)" == "Linux" ]]; }
 # Single source of truth for identity — used by ssh.sh and git.sh
 IDENTITY_NAME="Steven Atkinson"
 IDENTITY_EMAIL="atkinson.steven@gmail.com"
+GITHUB_USER="sjatkinson"   # only these repos get switched to SSH remotes
+
+# Repo root, for scripts in steps/ and once/ (bin/rig exports it).
+RIG_DIR="${RIG_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+
+# Put Homebrew on PATH for this process (no-op if it isn't installed).
+load_brew_env() {
+  local b
+  for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    if [[ -x "$b" ]]; then eval "$("$b" shellenv)"; return 0; fi
+  done
+}
 
 print_step()    { echo -e "\n${BOLD}==> $*${RESET}"; }
 print_ok()      { echo -e "${GREEN}  ✓ $*${RESET}"; }
@@ -43,7 +55,7 @@ prompt() {
   fi
 
   local value
-  read -rp "$prompt_str" value
+  read -rp "$prompt_str" value </dev/tty
   if [[ -z "$value" && -n "$default" ]]; then
     value="$default"
   fi
@@ -75,7 +87,7 @@ prompt_yn() {
   local default="${2:-n}"
   local answer
 
-  read -rp "$message [y/N]: " answer
+  read -rp "$message [y/N]: " answer </dev/tty
   answer="${answer:-$default}"
   [[ "$answer" =~ ^[Yy]$ ]]
 }

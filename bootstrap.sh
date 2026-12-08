@@ -8,13 +8,14 @@
 #   2. clt           Xcode Command Line Tools (headless, via softwareupdate)
 #   3. homebrew      official installer, non-interactive
 #   4. clone         rig repo → $RIG_DIR (or fast-forward if present)
-#   5. hand-off      run `rig apply` if it exists, else print next steps
+#   5. hand-off      rig apply, then SSH key, SSH remotes, launchd agents
 #
 # Environment:
 #   RIG_REPO      clone source (default: GitHub). A local path works, e.g. a
 #                 Tart share: RIG_REPO="/Volumes/My Shared Files/rig"
 #   RIG_DIR       clone destination (default: ~/devel/projects/rig)
 #   RIG_NO_APPLY  set to 1 to stop after cloning
+#   RIG_SKIP_SSH  set to 1 to skip SSH key setup (test VMs)
 #
 # Self-contained on purpose: it runs before the repo (and lib/utils.sh) exists.
 # Must stay compatible with macOS's /bin/bash 3.2.
@@ -180,26 +181,32 @@ clone_rig() {
 hand_off() {
   local rig="$RIG_DIR/bin/rig"
 
-  if [[ "$RIG_NO_APPLY" != "1" && -x "$rig" ]]; then
-    step "rig apply"
-    exec "$rig" apply
+  if [[ "$RIG_NO_APPLY" == "1" || ! -x "$rig" ]]; then
+    step "Bootstrap stopped after clone"
+    if [[ -x "$rig" ]]; then
+      echo "  Next:  $rig apply"
+    else
+      echo "  ${YELLOW}No bin/rig in this checkout.${RESET}"
+    fi
+    return 0
   fi
 
+  "$rig" apply
+  bash "$RIG_DIR/once/ssh.sh"
+  bash "$RIG_DIR/once/remotes.sh"
+  bash "$RIG_DIR/once/brew-maintenance.sh" setup
+
   step "Bootstrap complete"
-  echo "  The machine has the Command Line Tools, Homebrew, and the rig repo."
+  echo "  Repo:  $RIG_DIR   (rig is linked into ~/.local/bin)"
   echo ""
-  if [[ -x "$rig" ]]; then
-    echo "  Next:  $rig apply"
-  else
-    echo "  ${YELLOW}rig apply is not written yet.${RESET} Next steps live in:"
-    echo "         $RIG_DIR"
-  fi
-  echo ""
+  echo "  Still to do by hand:"
+  echo "    - Open a new terminal (or log out and in) to pick up the zsh config."
+  echo "    - Approve rig's background items: System Settings → General →"
+  echo "      Login Items & Extensions."
+  echo "    - Sign in to 1Password, Raycast, Chrome, Zen."
   if [[ -n "${BREW_INSTALLED_NOW:-}" ]]; then
-    echo "  Ignore Homebrew's \"Next steps\" above — rig apply sets up your shell."
+    echo "  Ignore Homebrew's \"Next steps\" above — your zsh config already has them."
   fi
-  echo "  New login shells already find brew (via /etc/paths.d/homebrew); for the"
-  echo "  full environment in this one, run:  eval \"\$($(brew_bin) shellenv)\""
 }
 
 main() {

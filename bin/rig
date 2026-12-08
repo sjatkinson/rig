@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# rig — make this machine match the catalog.
+#
+#   rig apply [--only STEP]   run the apply steps (all, or one)
+#   rig steps                 list the steps in order
+set -euo pipefail
+
+# Resolve symlinks (rig is linked into ~/.local/bin) to find the repo.
+src="${BASH_SOURCE[0]}"
+while [[ -L "$src" ]]; do
+  dir="$(cd -P "$(dirname "$src")" && pwd)"
+  src="$(readlink "$src")"
+  [[ "$src" == /* ]] || src="$dir/$src"
+done
+RIG_DIR="$(cd -P "$(dirname "$src")/.." && pwd)"
+export RIG_DIR
+
+# shellcheck source=../lib/utils.sh
+source "$RIG_DIR/lib/utils.sh"
+
+# Order matters: brew provides stow/mise; dotfiles provide ZDOTDIR for shell.
+STEPS=(brew dotfiles shell mise git-config extras)
+
+usage() {
+  sed -n '2,6s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+}
+
+link_self() {
+  local bin="$HOME/.local/bin"
+  mkdir -p "$bin"
+  if [[ "$(readlink "$bin/rig" 2>/dev/null)" != "$RIG_DIR/bin/rig" ]]; then
+    ln -sfn "$RIG_DIR/bin/rig" "$bin/rig"
+    print_ok "Linked $bin/rig"
+  fi
+}
+
+cmd_apply() {
+  local only=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --only) only="${2:-}"; shift 2 ;;
+      *) usage; exit 1 ;;
+    esac
+  done
+
+  if [[ -n "$only" && ! -f "$RIG_DIR/steps/$only.sh" ]]; then
+    print_error "No such step: $only (see: rig steps)"
+    exit 1
+  fi
+
+  load_brew_env
+  link_self
+
+  local s
+  for s in "${STEPS[@]}"; do
+    [[ -n "$only" && "$s" != "$only" ]] && continue
+    bash "$RIG_DIR/steps/$s.sh"
+  done
+
+  echo -e "\n${GREEN}${BOLD}rig apply complete.${RESET}"
+}
+
+case "${1:-}" in
+  apply) shift; cmd_apply "$@" ;;
+  steps) printf '%s\n' "${STEPS[@]}" ;;
+  -h|--help|help|"") usage ;;
+  *) print_error "Unknown command: $1"; usage; exit 1 ;;
+esac

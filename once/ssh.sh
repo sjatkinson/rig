@@ -7,6 +7,13 @@ source "$SCRIPT_DIR/../lib/utils.sh"
 
 print_step "SSH key setup"
 
+if [[ "${RIG_SKIP_SSH:-0}" == "1" ]]; then
+  print_warn "RIG_SKIP_SSH=1 — skipping (test VMs shouldn't register keys on GitHub)"
+  exit 0
+fi
+
+mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+
 KEY="$HOME/.ssh/id_ed25519"
 
 if [[ -f "$KEY" ]]; then
@@ -24,6 +31,12 @@ else
   ssh-add "$KEY" 2>/dev/null
 fi
 
+# Trust github.com's host key up front so the checks below don't stop to ask.
+if ! ssh-keygen -F github.com &>/dev/null; then
+  ssh-keyscan -t ed25519,ecdsa,rsa github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null
+  print_ok "Added github.com to known_hosts"
+fi
+
 # Check if GitHub already trusts this key — if so, nothing left to do
 ssh_output="$(ssh -T git@github.com 2>&1 || true)"
 if echo "$ssh_output" | grep -q "successfully authenticated"; then
@@ -36,9 +49,8 @@ else
   echo ""
 
   if is_mac; then
-    cat "${KEY}.pub" | pbcopy
-    print_ok "Public key copied to clipboard"
-    open "https://github.com/settings/ssh/new"
+    pbcopy < "${KEY}.pub" && print_ok "Public key copied to clipboard"
+    open "https://github.com/settings/ssh/new" 2>/dev/null || true
   elif command -v xclip &>/dev/null; then
     cat "${KEY}.pub" | xclip -selection clipboard
     print_ok "Public key copied to clipboard"
@@ -50,7 +62,7 @@ else
   print_warn "Also add to any self-hosted git instances"
   echo ""
 
-  read -rp "Press enter once you've added the key to continue..."
+  read -rp "Press enter once you've added the key to continue..." </dev/tty
 
   ssh_output="$(ssh -T git@github.com 2>&1 || true)"
   if echo "$ssh_output" | grep -q "successfully authenticated"; then

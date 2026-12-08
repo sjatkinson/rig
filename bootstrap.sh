@@ -149,25 +149,28 @@ clone_rig() {
   step "rig repo"
 
   # /usr/bin/git is Apple's shim; it works now that the CLT is installed.
-  local git_cmd=(git)
-  # A local source (e.g. a Tart share owned by the host's uid) can trip git's
-  # "dubious ownership" check.
-  if [[ -d "$RIG_REPO" ]]; then
-    git_cmd=(git -c safe.directory='*')
-  fi
-
   if [[ -d "$RIG_DIR/.git" ]]; then
     ok "Already cloned at $RIG_DIR"
-    if [[ -n "$(git -C "$RIG_DIR" status --porcelain)" ]]; then
-      warn "Working tree has local changes — not pulling"
-    else
-      "${git_cmd[@]}" -C "$RIG_DIR" pull --ff-only --quiet \
-        && ok "Up to date with $(git -C "$RIG_DIR" remote get-url origin)" \
-        || warn "Could not fast-forward; leaving it as is"
+    # Same rules as update_repo in lib/utils.sh (bootstrap can't source it yet).
+    local url out git_cmd=(git)
+    url="$(git -C "$RIG_DIR" remote get-url origin)"
+    [[ -d "$url" ]] && git_cmd=(git -c safe.directory='*')
+    if [[ -n "$(git -C "$RIG_DIR" status --porcelain --untracked-files=no)" ]]; then
+      git -C "$RIG_DIR" status --short --untracked-files=no | sed 's/^/      /'
+      die "$RIG_DIR has uncommitted changes — commit, stash or discard them and re-run."
     fi
+    if ! out="$("${git_cmd[@]}" -C "$RIG_DIR" pull --ff-only 2>&1)"; then
+      printf '%s\n' "$out" | sed 's/^/      /'
+      die "Could not fast-forward $RIG_DIR from $url."
+    fi
+    ok "Up to date with $url"
   elif [[ -e "$RIG_DIR" ]]; then
     die "$RIG_DIR exists but is not a git repo — move it aside and re-run."
   else
+    local git_cmd=(git)
+    # A local source (e.g. a Tart share owned by the host's uid) can trip git's
+    # "dubious ownership" check.
+    [[ -d "$RIG_REPO" ]] && git_cmd=(git -c safe.directory='*')
     mkdir -p "$(dirname "$RIG_DIR")"
     "${git_cmd[@]}" clone --quiet "$RIG_REPO" "$RIG_DIR"
     ok "Cloned $RIG_REPO → $RIG_DIR"
@@ -191,7 +194,7 @@ hand_off() {
     return 0
   fi
 
-  "$rig" apply
+  "$rig" apply --no-pull
   bash "$RIG_DIR/once/ssh.sh"
   bash "$RIG_DIR/once/remotes.sh"
   bash "$RIG_DIR/once/brew-maintenance.sh" setup

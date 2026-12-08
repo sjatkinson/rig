@@ -18,13 +18,7 @@ clone_or_pull() {
   name="$(basename "$dest")"
 
   if [[ -d "$dest/.git" ]]; then
-    if [[ -n "$(git -C "$dest" status --porcelain)" ]]; then
-      print_warn "$name has local changes — not pulling"
-    elif git -C "$dest" pull --ff-only --quiet 2>/dev/null; then
-      print_ok "$name up to date"
-    else
-      print_warn "$name could not fast-forward — left as is"
-    fi
+    update_repo "$dest" || print_warn "$name left as is"
   elif [[ -e "$dest" ]]; then
     print_error "$dest exists but is not a git repo — move it aside and re-run"
     exit 1

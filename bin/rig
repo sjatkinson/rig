@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # rig — make this machine match the catalog.
 #
-#   rig apply [--only STEP]   run the apply steps (all, or one)
+#   rig apply [--only STEP] [--no-pull]
+#                             update this repo, then run the steps (all, or one)
 #   rig steps                 list the steps in order
 set -euo pipefail
 
@@ -22,7 +23,7 @@ source "$RIG_DIR/lib/utils.sh"
 STEPS=(brew dotfiles shell mise git-config extras)
 
 usage() {
-  sed -n '2,6s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+  sed -n '2,7s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
 }
 
 link_self() {
@@ -35,13 +36,29 @@ link_self() {
 }
 
 cmd_apply() {
-  local only=""
+  local only="" pull=1 args=("$@")
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --only) only="${2:-}"; shift 2 ;;
+      --only)    only="${2:-}"; shift 2 ;;
+      --no-pull) pull=0; shift ;;
       *) usage; exit 1 ;;
     esac
   done
+
+  # Never apply a stale catalog: update the repo first, and if that brought in
+  # new commits, re-run the (possibly changed) rig with --no-pull.
+  if [[ "$pull" == 1 ]]; then
+    print_step "rig repo"
+    local before
+    before="$(git -C "$RIG_DIR" rev-parse HEAD)"
+    if ! update_repo "$RIG_DIR"; then
+      print_error "Not applying a possibly stale catalog. Fix the above, or re-run with --no-pull."
+      exit 1
+    fi
+    if [[ "$(git -C "$RIG_DIR" rev-parse HEAD)" != "$before" ]]; then
+      exec "$RIG_DIR/bin/rig" apply --no-pull ${args[@]+"${args[@]}"}  # bash 3.2-safe empty array
+    fi
+  fi
 
   if [[ -n "$only" && ! -f "$RIG_DIR/steps/$only.sh" ]]; then
     print_error "No such step: $only (see: rig steps)"

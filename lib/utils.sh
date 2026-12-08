@@ -30,6 +30,33 @@ load_brew_env() {
   done
 }
 
+# update_repo <dir>
+# Fast-forward a clone from its origin. Untracked files don't block it; changes
+# to tracked files do. On failure prints why (git's own message) and returns 1.
+update_repo() {
+  local dir="$1" name url out
+  local git_cmd=(git)
+  name="$(basename "$dir")"
+  url="$(git -C "$dir" remote get-url origin 2>/dev/null || true)"
+  # A local-path origin (e.g. a Tart share owned by the host's uid) trips git's
+  # "dubious ownership" check.
+  [[ -n "$url" && -d "$url" ]] && git_cmd=(git -c safe.directory='*')
+
+  if [[ -n "$(git -C "$dir" status --porcelain --untracked-files=no)" ]]; then
+    print_warn "$name has uncommitted changes — not pulling:"
+    git -C "$dir" status --short --untracked-files=no | sed 's/^/      /'
+    return 1
+  fi
+
+  if out="$("${git_cmd[@]}" -C "$dir" pull --ff-only 2>&1)"; then
+    print_ok "$name up to date ($(git -C "$dir" log -1 --format='%h %s'))"
+  else
+    print_warn "$name could not fast-forward from $url:"
+    printf '%s\n' "$out" | sed 's/^/      /'
+    return 1
+  fi
+}
+
 print_step()    { echo -e "\n${BOLD}==> $*${RESET}"; }
 print_ok()      { echo -e "${GREEN}  ✓ $*${RESET}"; }
 print_warn()    { echo -e "${YELLOW}  ! $*${RESET}"; }

@@ -206,7 +206,7 @@ hand_off() {
   echo "    - Open a new terminal (or log out and in) to pick up the zsh config."
   echo "    - Approve rig's background items: System Settings → General →"
   echo "      Login Items & Extensions."
-  echo "    - Sign in to 1Password, Raycast, Chrome, Zen."
+  echo "    - Sign in to 1Password, Raycast, Chrome, Zen, and Claude Code (claude → /login)."
   if [[ -n "${BREW_INSTALLED_NOW:-}" ]]; then
     echo "  Ignore Homebrew's \"Next steps\" above — your zsh config already has them."
   fi

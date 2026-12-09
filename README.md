@@ -4,30 +4,46 @@ My personal machine setup scripts for macOS (and eventually Linux). Not intended
 
 ## Usage
 
+New machine (work in progress):
+
 ```bash
-bootstrap.sh
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/sjatkinson/rig/main/bootstrap.sh)"
 ```
 
-All scripts are idempotent — safe to re-run on an existing machine.
+`bootstrap.sh` installs the Xcode Command Line Tools and Homebrew, clones this
+repo to `~/devel/projects/rig`, runs `rig apply`, then sets up the SSH key,
+switches repo remotes to SSH, and registers the launchd agents.
 
-## What it does
+After that, on any machine:
 
-Steps run in this order:
+```bash
+rig apply                # make this machine match the catalog
+rig apply --only mise    # one step
+```
 
-| Step | Script | What it does |
-|------|--------|--------------|
-| 1 | `scripts/ssh.sh` | Generates ed25519 key, copies to clipboard, opens GitHub, verifies auth |
-| 2 | `scripts/dotfiles.sh` | Clones dotfiles repos, stows configs, installs `~/.zshenv` (sets `ZDOTDIR`) |
-| 3 | `core/brew.sh` | Installs Homebrew, adds shellenv to `.zprofile` |
-| 4 | `core/mise.sh` | Installs mise |
-| 5 | `scripts/git.sh` | Sets global git config, aliases, and `~/.gitignore_global` |
-| 6 | `scripts/brew.sh` | Installs CLI tools, casks, and fonts via Homebrew |
-| 7 | `scripts/brew-maintenance.sh` | Registers launchd agents for nightly updates and weekly outdated checks |
-| 8 | `scripts/mise.sh` | Installs go, zig, and node via mise; adds activation hook to `.zshrc` |
+All steps are idempotent — safe to re-run.
 
-> **Note:** dotfiles must run before the package managers because they install
-> `~/.zshenv`, which sets `ZDOTDIR`. Scripts that write to the zsh config tree
-> depend on this.
+## The catalog
+
+| File | What it holds |
+|------|---------------|
+| `catalog/Brewfile` | CLI tools, apps, fonts (`brew bundle`) |
+| `catalog/mise.toml` | Language runtimes; symlinked to `~/.config/mise/config.toml` |
+| `catalog/dotfiles.conf` | Git repos cloned into `$HOME`, with stow/make setup |
+
+## `rig apply` steps
+
+| Step | What it does |
+|------|--------------|
+| `steps/brew.sh` | `brew bundle` the Brewfile (never upgrades or removes) |
+| `steps/dotfiles.sh` | Clone or fast-forward each repo, then stow / make |
+| `steps/shell.sh` | Verify `~/.zshenv`, brew shellenv and mise activate (they live in zshdot) |
+| `steps/mise.sh` | Link the catalog as mise's global config, `mise install` |
+| `steps/git-config.sh` | Global git config, aliases, `~/.gitignore_global` |
+| `steps/claude.sh` | Claude Code via the native installer (it updates itself) |
+
+Bootstrap-only, in `once/`: `ssh.sh` (key + GitHub), `remotes.sh` (HTTPS → SSH),
+`brew-maintenance.sh setup` (launchd: nightly `brew update`, weekly check).
 
 ## Prerequisites
 
@@ -38,4 +54,4 @@ Steps run in this order:
 ## Identity
 
 Name and email are defined once in `lib/utils.sh` (`IDENTITY_NAME`, `IDENTITY_EMAIL`)
-and used by both `scripts/ssh.sh` and `scripts/git.sh`.
+and used by both `once/ssh.sh` and `steps/git-config.sh`.

@@ -20,7 +20,7 @@ export RIG_DIR
 source "$RIG_DIR/lib/utils.sh"
 
 # Order matters: brew provides stow/mise; dotfiles provide ZDOTDIR for shell.
-STEPS=(brew dotfiles shell mise git-config)
+STEPS=(brew dotfiles shell mise git-config claude)
 
 usage() {
   sed -n '2,7s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"

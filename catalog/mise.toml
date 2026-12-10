@@ -10,5 +10,8 @@ go = "latest"
 
 node = "lts"
 
+# Mason needs Python to install basedpyright for Neovim.
+python = "latest"
+
 # First entry is the default; the pinned ones stay installed when latest moves.
 zig = ["latest", "0.16.0", "0.15.2"]

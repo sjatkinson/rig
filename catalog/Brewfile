@@ -15,6 +15,7 @@ brew "gh"
 
 # --- CLI tools ---------------------------------------------------------------
 brew "neovim"
+brew "tree-sitter-cli" # needed before Neovim's first parser installation
 brew "fd"
 brew "fzf"
 brew "ripgrep"

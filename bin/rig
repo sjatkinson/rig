@@ -3,6 +3,7 @@
 #
 #   rig apply [--only STEP] [--no-pull]
 #                             update this repo, then run the steps (all, or one)
+#   rig capture rex           save this machine's Rex settings to the catalog
 #   rig steps                 list the steps in order
 set -euo pipefail
 
@@ -20,10 +21,10 @@ export RIG_DIR
 source "$RIG_DIR/lib/utils.sh"
 
 # Order matters: brew provides stow/mise; dotfiles provide ZDOTDIR for shell.
-STEPS=(brew dotfiles shell mise git-config claude)
+STEPS=(brew dotfiles shell mise git-config claude rex)
 
 usage() {
-  sed -n '2,7s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+  sed -n '2,8s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
 }
 
 link_self() {
@@ -77,8 +78,29 @@ cmd_apply() {
   echo -e "\n${GREEN}${BOLD}rig apply complete.${RESET}"
 }
 
+# App preference domains `rig capture` knows, by short name.
+prefs_domain() {
+  case "$1" in
+    rex) echo com.superlogical.rex ;;
+    *) return 1 ;;
+  esac
+}
+
+cmd_capture() {
+  local name="${1:-}" domain file
+  if ! domain="$(prefs_domain "$name")"; then
+    print_error "Usage: rig capture rex"
+    exit 1
+  fi
+  file="$RIG_DIR/catalog/prefs/$domain.json"
+  print_step "Capture $name settings"
+  /usr/bin/python3 "$RIG_DIR/lib/prefs.py" capture "$domain" "$file" | sed 's/^/  /'
+  echo "  Review, then commit: git -C \"$RIG_DIR\" diff -- catalog/prefs"
+}
+
 case "${1:-}" in
   apply) shift; cmd_apply "$@" ;;
+  capture) shift; cmd_capture "$@" ;;
   steps) printf '%s\n' "${STEPS[@]}" ;;
   -h|--help|help|"") usage ;;
   *) print_error "Unknown command: $1"; usage; exit 1 ;;

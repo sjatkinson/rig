@@ -11,7 +11,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/sjatkinson/rig/main/boot
 ```
 
 `bootstrap.sh` installs the Xcode Command Line Tools and Homebrew, clones this
-repo to `~/devel/projects/rig`, runs `rig apply`, then sets up the SSH key,
+repo to `~/devel/rig`, runs `rig apply`, then sets up the SSH key,
 switches repo remotes to SSH, and registers the launchd agents.
 
 After that, on any machine:

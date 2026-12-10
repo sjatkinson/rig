@@ -13,7 +13,7 @@
 # Environment:
 #   RIG_REPO      clone source (default: GitHub). A local path works, e.g. a
 #                 Tart share: RIG_REPO="/Volumes/My Shared Files/rig"
-#   RIG_DIR       clone destination (default: ~/devel/projects/rig)
+#   RIG_DIR       clone destination (default: ~/devel/rig)
 #   RIG_NO_APPLY  set to 1 to stop after cloning
 #   RIG_SKIP_SSH  set to 1 to skip SSH key setup (test VMs)
 #
@@ -23,7 +23,7 @@
 set -euo pipefail
 
 RIG_REPO="${RIG_REPO:-https://github.com/sjatkinson/rig.git}"
-RIG_DIR="${RIG_DIR:-$HOME/devel/projects/rig}"
+RIG_DIR="${RIG_DIR:-$HOME/devel/rig}"
 RIG_NO_APPLY="${RIG_NO_APPLY:-0}"
 
 # --- output -----------------------------------------------------------------

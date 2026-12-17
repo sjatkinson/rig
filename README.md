@@ -72,6 +72,7 @@ currently guarantee identical versions on every machine.
 | `git-config` | Sets global Git identity, aliases, defaults, and a global ignore file |
 | `claude` | Installs Claude Code using its native installer |
 | `rex` | Applies the saved Rex preferences |
+| `projects` | Clones missing project repositories; leaves existing working copies unchanged |
 
 Git identity is defined in `lib/utils.sh`. Shell configuration lives in the
 zshdot repository, not in rig's shell step. Claude Code manages its own updates.
@@ -85,6 +86,7 @@ The catalog uses the tools' own configuration formats:
 | `catalog/Brewfile` | Homebrew CLI tools, apps, and fonts |
 | `catalog/mise.toml` | Language runtimes and their tools |
 | `catalog/dotfiles.conf` | Repository URL, destination, and setup command for each dotfiles repo |
+| `catalog/projects.conf` | Project repository URLs and clone destinations |
 | `catalog/prefs/<domain>.json` | Saved app preferences; currently Rex |
 
 To add a package or change a runtime version, edit the corresponding catalog
@@ -116,9 +118,16 @@ Setup is `stow:package1,package2`, `make`, or `none`. Existing repositories must
 have no tracked-file changes and be able to fast-forward. Resolve any stow
 conflicts reported by apply, then rerun it.
 
-Project repositories are cloned separately. The directory convention is
-`~/devel/<repo>` for my projects and `~/devel/oss/<repo>` for upstream clones and
-forks. rig does not currently manage those clones.
+Project repositories are listed in `catalog/projects.conf`, one `url | destination`
+per line. The directory convention is `~/devel/<repo>` for my projects and
+`~/devel/oss/<repo>` for upstream clones and forks. Bootstrap and `rig apply`
+clone missing repositories. Existing working copies are left alone: rig does not
+pull, switch branches, reset changes, build projects, or trust their mise configs.
+Pull updates yourself when you are ready. To clone only missing projects:
+
+```sh
+rig apply --only projects
+```
 
 ### Save Rex preferences
 

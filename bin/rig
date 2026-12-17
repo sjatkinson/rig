@@ -21,7 +21,7 @@ export RIG_DIR
 source "$RIG_DIR/lib/utils.sh"
 
 # Order matters: brew provides stow/mise; dotfiles provide ZDOTDIR for shell.
-STEPS=(brew dotfiles shell mise git-config claude rex)
+STEPS=(brew dotfiles shell mise git-config claude rex projects)
 
 usage() {
   sed -n '2,8s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"

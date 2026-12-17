@@ -31,14 +31,14 @@ else
   status=$?
   [[ "$status" == 1 ]] || exit "$status"
   if pgrep -x Rex >/dev/null; then
-  # A running app keeps its own copy of its settings and may write it back.
-  print_warn "Settings differ from the catalog, but Rex is running — not changed:"
-  printf '%s\n' "$differ" | sed 's/^/      /'
-  print_warn "Quit Rex, then run: rig apply --only rex"
-  exit 1
+    # A running app keeps its own copy of its settings and may write it back.
+    print_warn "Settings differ from the catalog, but Rex is running — not changed:"
+    printf '%s\n' "$differ" | sed 's/^/      /'
+    print_warn "Quit Rex, then run: rig apply --only rex"
+    exit 1
   else
-  "$PY" "$RIG_DIR/lib/prefs.py" apply "$DOMAIN" "$PREFS" | sed 's/^/      set /'
-  print_ok "Settings applied"
+    "$PY" "$RIG_DIR/lib/prefs.py" apply "$DOMAIN" "$PREFS" | sed 's/^/      set /'
+    print_ok "Settings applied"
   fi
 fi
 

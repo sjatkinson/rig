@@ -1,7 +1,7 @@
 -- Run only in a disposable VM, with its normal Neovim config:
--- nvim --headless -l is NOT suitable (it skips normal startup); use:
--- nvim --headless '+luafile /path/to/rig/tests/verify-nvim.lua'
-vim.schedule(function()
+-- Use a real terminal: mason-lspconfig skips auto-install in headless mode.
+-- nvim '+luafile /path/to/rig/tests/verify-nvim.lua'
+local function verify()
     local ok, err = pcall(function()
         local registry = require('mason-registry')
         local packages = {
@@ -39,9 +39,22 @@ vim.schedule(function()
         print('PASS: all 12 Mason packages installed; all 13 parsers load; no startup error')
     end)
     if not ok then
+        vim.fn.writefile({ tostring(err) }, '/tmp/rig-nvim-result')
         io.stderr:write(tostring(err) .. '\n')
         vim.cmd('cquit 1')
     else
+        vim.fn.writefile({ 'PASS: all 12 Mason packages installed; all 13 parsers load; no startup error' }, '/tmp/rig-nvim-result')
         vim.cmd('qa!')
     end
-end)
+end
+
+-- Startup commands run before VimEnter. Waiting earlier can block Mason's
+-- own VimEnter handler, creating an artificial installation deadlock.
+if vim.v.vim_did_enter == 1 then
+    vim.schedule(verify)
+else
+    vim.api.nvim_create_autocmd('VimEnter', {
+        once = true,
+        callback = function() vim.schedule(verify) end,
+    })
+end

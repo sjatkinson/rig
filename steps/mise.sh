@@ -29,7 +29,9 @@ fi
 # overrides. These changes affect this subprocess only, not the user's shell.
 for name in $(compgen -v MISE_); do unset "$name"; done
 export MISE_GLOBAL_CONFIG_FILE="$CATALOG"
-export MISE_SYSTEM_CONFIG_FILE=/dev/null
+# Use the same catalog for both scopes; mise requires a recognized config
+# filename (not /dev/null) and deduplicates the shared path.
+export MISE_SYSTEM_CONFIG_FILE="$CATALOG"
 cd /
 mise install --yes
 print_ok "Tools installed"

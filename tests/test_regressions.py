@@ -94,7 +94,7 @@ class RegressionTests(unittest.TestCase):
         self.assertFalse((self.home / "setup-ran").exists())
 
     def test_mise_is_independent_of_project_and_shell_overrides(self):
-        self.stub("mise", '[[ "$PWD" == / && "$MISE_GLOBAL_CONFIG_FILE" == "$RIG_DIR/catalog/mise.toml" && -z "${MISE_PYTHON_VERSION:-}" && -z "${MISE_ENV:-}" ]] || exit 9')
+        self.stub("mise", '[[ "$PWD" == / && "$MISE_GLOBAL_CONFIG_FILE" == "$RIG_DIR/catalog/mise.toml" && "$MISE_SYSTEM_CONFIG_FILE" == "$MISE_GLOBAL_CONFIG_FILE" && -z "${MISE_PYTHON_VERSION:-}" && -z "${MISE_ENV:-}" ]] || exit 9')
         self.env.update(MISE_PYTHON_VERSION="2.7", MISE_ENV="other")
         project = self.home / "project"
         project.mkdir()

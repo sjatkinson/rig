@@ -45,6 +45,7 @@ cask "rectangle"
 cask "1password"
 cask "raycast"
 cask "istat-menus"
+cask "tailscale-app"
 
 # --- Fonts -------------------------------------------------------------------
 cask "font-jetbrains-mono-nerd-font"

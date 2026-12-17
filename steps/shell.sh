@@ -7,6 +7,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/utils.sh"
 
 print_step "Shell"
+failed=0
 
 if [[ -L "$HOME/.zshenv" || -f "$HOME/.zshenv" ]]; then
   print_ok "~/.zshenv present"
@@ -23,6 +24,7 @@ check_hook() {
     print_ok "$what ($(basename "$file"))"
   else
     print_warn "$what missing — add \`$pattern\` to zshdot's $(basename "$file")"
+    failed=1
   fi
 }
 
@@ -33,4 +35,7 @@ if [[ "$(dscl . -read "/Users/$(id -un)" UserShell 2>/dev/null | awk '{print $2}
   print_ok "Login shell is zsh"
 else
   print_warn "Login shell is not zsh — run: chsh -s /bin/zsh"
+  failed=1
 fi
+
+[[ "$failed" == 0 ]]

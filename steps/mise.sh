@@ -25,6 +25,12 @@ else
   print_ok "Linked config.toml → catalog"
 fi
 
+# Apply the machine catalog, regardless of the caller's project or mise shell
+# overrides. These changes affect this subprocess only, not the user's shell.
+for name in $(compgen -v MISE_); do unset "$name"; done
+export MISE_GLOBAL_CONFIG_FILE="$CATALOG"
+export MISE_SYSTEM_CONFIG_FILE=/dev/null
+cd /
 mise install --yes
 print_ok "Tools installed"
 mise ls --current

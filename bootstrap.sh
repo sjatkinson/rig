@@ -14,6 +14,7 @@
 #   RIG_REPO      clone source (default: GitHub). A local path works, e.g. a
 #                 Tart share: RIG_REPO="/Volumes/My Shared Files/rig"
 #   RIG_DIR       clone destination (default: ~/devel/rig)
+#   RIG_BRANCH    branch to clone (default: main; useful for VM testing)
 #   RIG_NO_APPLY  set to 1 to stop after cloning
 #   RIG_SKIP_SSH  set to 1 to skip SSH key setup (test VMs)
 #
@@ -24,6 +25,7 @@ set -euo pipefail
 
 RIG_REPO="${RIG_REPO:-https://github.com/sjatkinson/rig.git}"
 RIG_DIR="${RIG_DIR:-$HOME/devel/rig}"
+RIG_BRANCH="${RIG_BRANCH:-main}"
 RIG_NO_APPLY="${RIG_NO_APPLY:-0}"
 
 # --- output -----------------------------------------------------------------
@@ -38,6 +40,12 @@ step() { printf '\n%s==> %s%s\n' "$BOLD" "$*" "$RESET"; }
 ok()   { printf '%s  ✓ %s%s\n' "$GREEN" "$*" "$RESET"; }
 warn() { printf '%s  ! %s%s\n' "$YELLOW" "$*" "$RESET"; }
 die()  { printf '%s  ✗ %s%s\n' "$RED" "$*" "$RESET" >&2; exit 1; }
+
+cleanup() {
+  if [[ -n "${CLT_MARKER:-}" ]]; then sudo rm -f "$CLT_MARKER" || true; fi
+  if [[ -n "${SUDO_KEEPALIVE_PID:-}" ]]; then kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true; fi
+}
+trap cleanup EXIT
 
 # --- 1. preflight -----------------------------------------------------------
 
@@ -65,7 +73,6 @@ preflight() {
   sudo -v || die "Could not obtain sudo."
   ( while kill -0 "$$" 2>/dev/null; do sudo -n true; sleep 50; done ) 2>/dev/null &
   SUDO_KEEPALIVE_PID=$!
-  trap 'kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true' EXIT
   ok "sudo cached"
 }
 
@@ -89,19 +96,21 @@ install_clt() {
   # Homebrew installer uses); it avoids the GUI `xcode-select --install` dialog.
   local marker=/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
   sudo touch "$marker"
+  CLT_MARKER="$marker"
 
   echo "  Looking up the Command Line Tools package (can take a minute)…"
   local label
   label="$(softwareupdate -l 2>/dev/null \
     | grep -E '^[[:space:]]*\* Label: Command Line Tools' \
     | sed -E 's/^[[:space:]]*\* Label: //' \
-    | sort -V | tail -n1)"
+    | sort -V | tail -n1)" || label=""
 
   if [[ -n "$label" ]]; then
     echo "  Installing: $label"
-    sudo softwareupdate -i "$label" --verbose
+    sudo softwareupdate -i "$label" --verbose || warn "Headless CLT installation failed; checking fallback."
   fi
   sudo rm -f "$marker"
+  CLT_MARKER=""
 
   if ! clt_installed; then
     # Fallback: Apple's GUI installer. Wait for the user to finish it.
@@ -151,6 +160,8 @@ clone_rig() {
   # /usr/bin/git is Apple's shim; it works now that the CLT is installed.
   if [[ -d "$RIG_DIR/.git" ]]; then
     ok "Already cloned at $RIG_DIR"
+    [[ "$(git -C "$RIG_DIR" branch --show-current)" == "$RIG_BRANCH" ]] \
+      || die "$RIG_DIR is not on $RIG_BRANCH; select the intended branch or set RIG_BRANCH."
     # Same rules as update_repo in lib/utils.sh (bootstrap can't source it yet).
     local url out git_cmd=(git)
     url="$(git -C "$RIG_DIR" remote get-url origin)"
@@ -172,7 +183,7 @@ clone_rig() {
     # "dubious ownership" check.
     [[ -d "$RIG_REPO" ]] && git_cmd=(git -c safe.directory='*')
     mkdir -p "$(dirname "$RIG_DIR")"
-    "${git_cmd[@]}" clone --quiet "$RIG_REPO" "$RIG_DIR"
+    "${git_cmd[@]}" clone --quiet --branch "$RIG_BRANCH" "$RIG_REPO" "$RIG_DIR"
     ok "Cloned $RIG_REPO → $RIG_DIR"
   fi
 
@@ -221,4 +232,4 @@ main() {
   hand_off
 }
 
-main "$@"
+if [[ -z "${BASH_SOURCE[0]:-}" || "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi

@@ -153,4 +153,8 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    main(sys.argv)
+    try:
+        main(sys.argv)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"Preferences error: {error}", file=sys.stderr)
+        sys.exit(2)

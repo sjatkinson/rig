@@ -27,14 +27,19 @@ defaults read "$DOMAIN" Onboarding.firstRun >/dev/null 2>&1 || fresh=1
 
 if differ="$("$PY" "$RIG_DIR/lib/prefs.py" diff "$DOMAIN" "$PREFS")"; then
   print_ok "Settings match the catalog"
-elif pgrep -xq Rex; then
+else
+  status=$?
+  [[ "$status" == 1 ]] || exit "$status"
+  if pgrep -x Rex >/dev/null; then
   # A running app keeps its own copy of its settings and may write it back.
   print_warn "Settings differ from the catalog, but Rex is running — not changed:"
   printf '%s\n' "$differ" | sed 's/^/      /'
   print_warn "Quit Rex, then run: rig apply --only rex"
-else
+  exit 1
+  else
   "$PY" "$RIG_DIR/lib/prefs.py" apply "$DOMAIN" "$PREFS" | sed 's/^/      set /'
   print_ok "Settings applied"
+  fi
 fi
 
 if [[ "$fresh" == 1 ]] && command -v rex >/dev/null 2>&1; then

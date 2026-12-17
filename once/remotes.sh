@@ -10,7 +10,14 @@ load_brew_env
 
 print_step "Git remotes → SSH"
 
-if ! ssh -o BatchMode=yes -T git@github.com 2>&1 | grep -q "successfully authenticated"; then
+if [[ "${RIG_SKIP_SSH:-0}" == 1 ]]; then
+  print_warn "RIG_SKIP_SSH=1 — keeping HTTPS remotes"
+  exit 0
+fi
+
+# GitHub returns status 1 even on successful authentication (no shell access).
+ssh_output="$(ssh -o BatchMode=yes -o ConnectTimeout=15 -T git@github.com 2>&1 || true)"
+if ! grep -q "successfully authenticated" <<< "$ssh_output"; then
   print_warn "GitHub SSH auth not working — keeping HTTPS remotes"
   exit 0
 fi

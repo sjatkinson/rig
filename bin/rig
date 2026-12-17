@@ -40,11 +40,19 @@ cmd_apply() {
   local only="" pull=1 args=("$@")
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --only)    only="${2:-}"; shift 2 ;;
+      --only)
+        [[ -n "${2:-}" ]] || { print_error "--only requires a step"; exit 1; }
+        only="$2"; shift 2 ;;
       --no-pull) pull=0; shift ;;
       *) usage; exit 1 ;;
     esac
   done
+
+  if [[ -n "$only" ]]; then
+    local found=0 step
+    for step in "${STEPS[@]}"; do [[ "$step" != "$only" ]] || found=1; done
+    [[ "$found" == 1 ]] || { print_error "No such step: $only (see: rig steps)"; exit 1; }
+  fi
 
   # Never apply a stale catalog: update the repo first, and if that brought in
   # new commits, re-run the (possibly changed) rig with --no-pull.
@@ -72,7 +80,10 @@ cmd_apply() {
   local s
   for s in "${STEPS[@]}"; do
     [[ -n "$only" && "$s" != "$only" ]] && continue
-    bash "$RIG_DIR/steps/$s.sh"
+    if ! bash "$RIG_DIR/steps/$s.sh"; then
+      print_error "rig apply incomplete: $s failed. Resolve the error and re-run rig apply."
+      return 1
+    fi
   done
 
   echo -e "\n${GREEN}${BOLD}rig apply complete.${RESET}"

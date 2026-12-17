@@ -10,6 +10,7 @@ require git
 print_step "Dotfiles"
 
 CONF="$RIG_DIR/catalog/dotfiles.conf"
+failed=0
 
 trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; echo "${s%"${s##*[![:space:]]}"}"; }
 
@@ -18,13 +19,13 @@ clone_or_pull() {
   name="$(basename "$dest")"
 
   if [[ -d "$dest/.git" ]]; then
-    update_repo "$dest" || print_warn "$name left as is"
+    update_repo "$dest" || return 1
   elif [[ -e "$dest" ]]; then
     print_error "$dest exists but is not a git repo — move it aside and re-run"
-    exit 1
+    return 1
   else
-    mkdir -p "$(dirname "$dest")"
-    git clone --quiet "$url" "$dest"
+    mkdir -p "$(dirname "$dest")" || return 1
+    git clone --quiet "$url" "$dest" || return 1
     print_ok "$name cloned"
   fi
 }
@@ -46,10 +47,12 @@ run_setup() {
       for pkg in ${setup#stow:}; do
         if [[ ! -d "$dest/$pkg" ]]; then
           print_warn "$name: no '$pkg' package in $dest (not pushed yet?) — skipped"
+          failed=1
         elif stow -d "$dest" -t "$HOME" --restow "$pkg"; then
           print_ok "$name: stowed $pkg"
         else
           print_warn "$name: stow $pkg failed (see above) — skipped"
+          failed=1
         fi
       done
       ;;
@@ -66,6 +69,15 @@ while IFS='|' read -r url dest setup || [[ -n "$url" ]]; do
   dest="$(trim "$dest")"; dest="${dest/#\~/$HOME}"
   setup="$(trim "${setup:-none}")"
 
-  clone_or_pull "$url" "$dest"
+  if ! clone_or_pull "$url" "$dest"; then
+    print_error "$dest could not be prepared; skipping its setup"
+    failed=1
+    continue
+  fi
   run_setup "$dest" "$setup"
 done < "$CONF"
+
+if [[ "$failed" == 1 ]]; then
+  print_error "Dotfiles incomplete. Resolve the errors above and re-run rig apply."
+  exit 1
+fi

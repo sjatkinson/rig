@@ -103,6 +103,47 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.home / ".config/mise/config.toml").resolve(), (self.repo / "catalog/mise.toml").resolve())
 
+    def test_projects_clone_and_preserve_existing_work(self):
+        source = self.base / "source"
+        def git(*args):
+            return subprocess.run(["/usr/bin/git", *map(str, args)], env=self.env,
+                                  check=True, text=True, capture_output=True)
+        git("init", source)
+        (source / "file").write_text("original\n")
+        git("-C", source, "add", "file")
+        git("-C", source, "-c", "user.name=Test", "-c", "user.email=test@example.com",
+            "commit", "-m", "Initial")
+        (self.repo / "catalog/projects.conf").write_text(
+            f"# Projects\n\n{source} | ~/devel/my project\n")
+        command = 'bash "$RIG_DIR/bin/rig" apply --no-pull --only projects'
+        first = self.run_bash(command)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        dest = self.home / "devel/my project"
+        self.assertEqual((dest / "file").read_text(), "original\n")
+        git("-C", dest, "checkout", "-b", "local-work")
+        (dest / "file").write_text("my edits\n")
+        (dest / "untracked").write_text("keep me\n")
+        second = self.run_bash(command)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertEqual((dest / "file").read_text(), "my edits\n")
+        self.assertTrue((dest / "untracked").exists())
+        self.assertEqual(git("-C", dest, "branch", "--show-current").stdout.strip(), "local-work")
+
+    def test_project_conflicts_and_clone_failures_fail_apply(self):
+        dest = self.home / "occupied"
+        dest.mkdir()
+        (dest / "keep").write_text("keep me")
+        self.stub("git", "exit 1")
+        (self.repo / "catalog/projects.conf").write_text(
+            "https://example.invalid/one | ~/occupied\n"
+            "https://example.invalid/two | ~/missing\n")
+        result = self.run_bash('bash "$RIG_DIR/bin/rig" apply --no-pull --only projects')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("exists but is not a Git working copy", result.stderr)
+        self.assertIn("Could not clone", result.stderr)
+        self.assertNotIn("rig apply complete.", result.stdout)
+        self.assertEqual((dest / "keep").read_text(), "keep me")
+
     def test_apply_failure_does_not_print_complete(self):
         (self.repo / "steps/mise.sh").write_text('#!/bin/bash\nexit 7\n')
         result = self.run_bash('bash "$RIG_DIR/bin/rig" apply --no-pull --only mise')
